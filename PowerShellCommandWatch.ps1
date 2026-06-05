@@ -1,4 +1,4 @@
-﻿# ==================================================
+# ==================================================
 # PowerShell Command Watch
 # ==================================================
 # Purpose:
@@ -13,6 +13,11 @@
 # - Defender bypass attempts
 # - Scheduled task persistence
 # - Common malware utility commands
+#
+# Added improvements:
+# - Adds timestamps to alerts
+# - Saves alerts to a CSV file
+# - Allows optional custom keywords from keywords.txt
 #
 # Press Q to quit the program.
 # ==================================================
@@ -29,8 +34,16 @@ Set-PSReadLineOption -HistorySaveStyle SaveIncrementally
 # This is better than hardcoding the path because it can be different on systems.
 $historyFile = (Get-PSReadLineOption).HistorySavePath
 
+# This is the file where suspicious alerts will be saved.
+# This helps with later review and analysis.
+$alertLog = "PowerShellCommandWatch_Alerts.csv"
+
 Write-Host "Watching history file:" -ForegroundColor Cyan
 Write-Host $historyFile
+Write-Host ""
+
+Write-Host "Saving alerts to:" -ForegroundColor Cyan
+Write-Host $alertLog
 Write-Host ""
 
 # Suspicious keywords to look for.
@@ -89,6 +102,19 @@ $suspiciousKeywords = @(
     "regsvr32"
 )
 
+# Optional custom keyword file.
+# If a file named keywords.txt exists in the same folder, the script will load it.
+# This lets users add more detection terms without editing the main script.
+$customKeywordFile = "keywords.txt"
+
+if (Test-Path $customKeywordFile) {
+    $customKeywords = Get-Content $customKeywordFile
+    $suspiciousKeywords += $customKeywords
+
+    Write-Host "Loaded custom keywords from keywords.txt" -ForegroundColor Green
+    Write-Host ""
+}
+
 # Count the number of lines already in the history file.
 # This prevents old commands from triggering alerts when the script starts.
 if (Test-Path $historyFile) {
@@ -143,8 +169,15 @@ while ($true) {
 
             # If one or more suspicious keywords were found, print an alert.
             if ($matchedKeywords.Count -gt 0) {
+
+                # Add a timestamp so alerts are easier to review later.
+                $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+
                 Write-Host "----------------------------------------" -ForegroundColor DarkGray
                 Write-Host "Suspicious PowerShell Command Found" -ForegroundColor Yellow
+
+                # Show when the command was detected.
+                Write-Host "Time: $timestamp"
 
                 # Show why the command was flagged.
                 Write-Host "Reason: $($matchedKeywords -join ', ')"
@@ -153,6 +186,15 @@ while ($true) {
                 Write-Host "Command:" -ForegroundColor Cyan
                 Write-Host $command
                 Write-Host ""
+
+                # Save the alert to a CSV file for later review.
+                $alert = [PSCustomObject]@{
+                    Time    = $timestamp
+                    Reason  = ($matchedKeywords -join ", ")
+                    Command = $command
+                }
+
+                $alert | Export-Csv -Path $alertLog -Append -NoTypeInformation
             }
         }
 
@@ -164,3 +206,4 @@ while ($true) {
     # This keeps the script from using too much CPU.
     Start-Sleep -Seconds 1
 }
+```
